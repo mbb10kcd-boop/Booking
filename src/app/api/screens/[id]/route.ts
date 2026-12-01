@@ -51,7 +51,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     );
   const todaysBookings = allBookings
     .filter((b) => scopeFacilityIds.includes(b.facilityId) && b.endsAt > `${todayStr}T00:00:00`)
-    .map((b) => ({ ...b, timeLabel: dayTimeLabel(b, todayStr) }))
+    // Kun det skærmen skal bruge - skærm-API'et er offentligt, så ingen kontaktoplysninger, koder eller noter.
+    .map((b) => ({ id: b.id, facilityId: b.facilityId, title: b.title, startsAt: b.startsAt, endsAt: b.endsAt, timeLabel: dayTimeLabel(b, todayStr) }))
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 
   const bookedFacilityIds = new Set(todaysBookings.map((b) => b.facilityId));
