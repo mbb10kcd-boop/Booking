@@ -4,7 +4,7 @@ import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/session";
 // Sider der IKKE kræver login: den offentlige bookingportal (foreninger og
 // privatpersoner), de fysiske infoskærme (ingen logger ind på dem - de
 // hænger bare på væggen), og selve login-siden.
-const PUBLIC_PAGE_PREFIXES = ["/login", "/book", "/skaerm", "/aflysninger"];
+const PUBLIC_PAGE_PREFIXES = ["/login", "/book", "/skaerm", "/aflysninger", "/oversigt"];
 
 // API-endpoints den offentlige portal og infoskærmene selv kalder, og som
 // derfor skal virke uden en indlogget session. Alt andet under /api/ kræver
