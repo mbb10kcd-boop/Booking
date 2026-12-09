@@ -82,6 +82,35 @@ export function BookingFormModal({
   const [contactName, setContactName] = useState(booking?.contactName ?? "");
   const [contactEmail, setContactEmail] = useState(booking?.contactEmail ?? "");
   const [notes, setNotes] = useState(booking?.notes ?? "");
+  // Kontrolgebyr ved misbrug af en onlinebooking (handelsbetingelserne punkt 10) - kun for bookinger købt via portalen.
+  const [feeOpen, setFeeOpen] = useState(false);
+  const [feeReason, setFeeReason] = useState("");
+  const [feeBusy, setFeeBusy] = useState(false);
+  const [feeMsg, setFeeMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function sendControlFee() {
+    if (!booking) return;
+    if (!window.confirm("Registrere et kontrolgebyr på 750 kr. og sende kunden en mail om det? Det kan ikke fortrydes her.")) return;
+    setFeeBusy(true);
+    setFeeMsg(null);
+    try {
+      const res = await fetch(`/api/bookings/${booking.id}/kontrolgebyr`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: feeReason }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setFeeMsg({ ok: true, text: "Kontrolgebyret er registreret, og kunden har fået en mail. Husk at sende en betalingsanmodning på 750 kr." });
+        setFeeOpen(false);
+      } else {
+        setFeeMsg({ ok: false, text: data.error ?? "Kunne ikke registrere kontrolgebyret" });
+      }
+    } catch {
+      setFeeMsg({ ok: false, text: "Kunne ikke registrere kontrolgebyret" });
+    }
+    setFeeBusy(false);
+  }
   // "VIGTIG/KAMP": markerer at denne ene forekomst er en kampdag i stedet
   // for almindelig træning - se IMPORTANT_ACCENT_CLASS i statusLabels.ts for
   // hvordan det vises i kalenderen, og schema.ts for baggrunden.
@@ -1234,6 +1263,43 @@ export function BookingFormModal({
             />
           </div>
         </div>
+
+        {isEditing && booking?.source === "portal" && booking.contactEmail && (
+          <div className="px-5 py-3 border-t border-slate-100 text-sm">
+            {feeMsg && <div className={`mb-2 ${feeMsg.ok ? "text-green-700" : "text-red-600"}`}>{feeMsg.text}</div>}
+            {!feeOpen ? (
+              <button type="button" onClick={() => setFeeOpen(true)} className="text-red-700 underline">
+                Misbrug? Opkræv kontrolgebyr (750 kr.)
+              </button>
+            ) : (
+              <div className="space-y-2">
+                <label className="block text-slate-700">
+                  Hvad skete der? (vises i mailen til kunden)
+                  <textarea
+                    value={feeReason}
+                    onChange={(e) => setFeeReason(e.target.value)}
+                    rows={2}
+                    placeholder="fx Booket 1 bane, men brugte hele hallen til fodbold"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                  />
+                </label>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setFeeOpen(false)} className="rounded-lg border border-slate-300 px-3 py-2 text-slate-700">
+                    Fortryd
+                  </button>
+                  <button
+                    type="button"
+                    onClick={sendControlFee}
+                    disabled={feeBusy || feeReason.trim().length < 5}
+                    className="rounded-lg bg-red-600 px-3 py-2 font-medium text-white disabled:opacity-40"
+                  >
+                    {feeBusy ? "Sender..." : "Registrér og send mail"}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="px-5 py-4 border-t border-slate-100 flex gap-3 sticky bottom-0 bg-white">
           {isEditing && editWarnings && editWarnings.length > 0 ? (
