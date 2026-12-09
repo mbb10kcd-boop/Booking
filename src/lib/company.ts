@@ -4,9 +4,9 @@
  * Felter der er tomme vises ikke - udfyld dem (adresse, CVR, telefon, mail).
  */
 export const COMPANY = {
-  name: "Grenaa Idrætscenter",
-  address: "", // fx "Vejnavn 1, 8500 Grenaa"
-  cvr: "", // fx "12345678"
-  phone: "",
-  email: "",
+  name: "Djurslands Bank GRENAA ARENA",
+  address: "Ydesvej 2, 8500 Grenaa",
+  cvr: "32421725",
+  phone: "89 59 11 25",
+  email: "gic@grenaa-ic.dk",
 };
