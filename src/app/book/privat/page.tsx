@@ -56,6 +56,7 @@ export default function PublicBookingPortal() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [bookings, setBookings] = useState<BookingDTO[]>([]);
   const [paymentId, setPaymentId] = useState<string | null>(null);
@@ -763,7 +764,22 @@ export default function PublicBookingPortal() {
               <div className="rounded-xl bg-slate-50 border border-slate-200 py-4 text-2xl font-semibold text-slate-900">
                 {payTotal} kr.
               </div>
-              <button onClick={pay} disabled={busy} className="w-full rounded-xl bg-blue-600 text-white py-3 font-medium disabled:opacity-40">
+              <label className="flex items-start gap-2 text-left text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={acceptTerms}
+                  onChange={(e) => setAcceptTerms(e.target.checked)}
+                  className="mt-1 h-4 w-4 shrink-0"
+                />
+                <span>
+                  Jeg har læst og accepterer{" "}
+                  <a href="/book/vilkaar" target="_blank" rel="noreferrer" className="underline">
+                    handelsbetingelserne
+                  </a>
+                  , herunder at der ikke er fortrydelsesret, og at misbrug udløser et kontrolgebyr på 750 kr.
+                </span>
+              </label>
+              <button onClick={pay} disabled={busy || !acceptTerms} className="w-full rounded-xl bg-blue-600 text-white py-3 font-medium disabled:opacity-40">
                 {busy ? "Behandler..." : nexiPay ? `Betal ${payTotal} kr.` : "Simulér betaling"}
               </button>
               {error && <div className="text-sm text-red-600">{error}</div>}
