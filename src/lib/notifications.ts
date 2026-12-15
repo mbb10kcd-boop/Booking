@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { newId } from "@/lib/ids";
 import { cancellationMessage, movedMessage } from "@/lib/ai/messages";
 import { sendNotification } from "@/lib/mailer";
+import { splitEmails } from "@/lib/emails";
 
 /**
  * Finder alle mailadresser en besked om en given booking skal sendes til:
@@ -25,8 +26,9 @@ export async function resolveNotificationRecipients(booking: typeof schema.booki
     const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, booking.organizationId));
     orgEmail = org?.contactEmail ?? null;
   }
-  const recipients = [orgEmail, booking.contactEmail, booking.extraEmail].filter((r): r is string => !!r);
-  return Array.from(new Set(recipients));
+  // Hvert felt kan indeholde flere adresser (foreningen kan have flere kontaktmails).
+  const recipients = [orgEmail, booking.contactEmail, booking.extraEmail].flatMap((v) => splitEmails(v));
+  return Array.from(new Map(recipients.map((r) => [r.toLowerCase(), r])).values());
 }
 
 /**
