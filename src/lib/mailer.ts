@@ -1,6 +1,7 @@
 import { db, schema } from "@/db";
 import { eq } from "drizzle-orm";
 import { logAudit } from "@/lib/audit";
+import { splitEmails } from "@/lib/emails";
 
 /**
  * Mailafsendelse via Resend (https://resend.com) - en HTTP-API, så det virker
@@ -96,6 +97,15 @@ type NotificationInsert = typeof schema.notificationLog.$inferInsert;
  * en booking.
  */
 export async function sendNotification(values: NotificationInsert): Promise<void> {
+  // Flere modtagere i ét felt (fx en forening med flere kontaktmails): send og log
+  // én besked pr. adresse, så hver kan ses og fejlfindes for sig.
+  const targets = splitEmails(values.recipient);
+  if (targets.length > 1) {
+    for (let i = 0; i < targets.length; i++) {
+      await sendNotification({ ...values, id: i === 0 ? values.id : `${values.id}_${i + 1}`, recipient: targets[i] });
+    }
+    return;
+  }
   const enabled = isMailEnabled();
   await db.insert(schema.notificationLog).values({
     ...values,
