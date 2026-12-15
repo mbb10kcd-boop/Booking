@@ -171,7 +171,7 @@ export function OrganizationsClient({ initialOrganizations }: { initialOrganizat
             href={`/foreninger/${o.id}`}
             className={`relative flex items-center justify-between px-4 py-3 hover:bg-slate-50 ${o.archived ? "opacity-60" : ""}`}
           >
-            {hasNoMail(o) && (
+            {hasNoMail(o) && o.status === "godkendt" && !o.archived && !o.internal && (
               <span
                 className="absolute top-1 right-2 text-base leading-none text-amber-400"
                 title="Ingen mailadresse registreret - foreningen får ikke besked om aflysninger og flytninger"
