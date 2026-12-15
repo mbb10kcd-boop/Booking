@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  *   GET /api/cts/status?zone=<id>            -> JSON for én zone
  *   GET /api/cts/status?zone=<id>&format=text -> kun "ON" eller "OFF" (nemt til scripts)
  *   GET /api/cts/status?format=text          -> én linje pr. zone: "<id>=ON"
- *   GET /api/cts/status?zone=<id>&format=lux -> kun lysniveauet som tal: 0 (slukket), 400, 700 eller 1000
+ *   GET /api/cts/status?zone=<id>&format=lux -> kun lysniveauet som tal: 0 (slukket); Opvisningshallen 400/700/1000, Træningshallen 500/700
  *   GET /api/cts/status?format=lux           -> én linje pr. zone: "<id>=700"
  *
  * Godkendelse: API-nøglen (miljøvariablen CTS_API_KEY på Render) sendes som
