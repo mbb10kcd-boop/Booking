@@ -35,6 +35,7 @@ export function OrganizationEditClient({
   const [contactPhone, setContactPhone] = useState(organization.contactPhone ?? "");
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [updatedBookings, setUpdatedBookings] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [archiving, setArchiving] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
@@ -75,10 +76,11 @@ export function OrganizationEditClient({
       setError(data.error ?? "Kunne ikke gemme ændringerne");
       return;
     }
-    const updated = await res.json();
+    const { updatedBookings: n, ...updated } = await res.json();
     setOrg((prev) => ({ ...prev, ...updated }));
+    setUpdatedBookings(typeof n === "number" ? n : 0);
     setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 3000);
+    setTimeout(() => setSavedNotice(false), 6000);
   }
 
   async function toggleCancelList(next: boolean) {
@@ -203,7 +205,11 @@ export function OrganizationEditClient({
         >
           {saving ? "Gemmer..." : "Gem ændringer"}
         </button>
-        {savedNotice && <span className="text-sm text-emerald-600">Gemt.</span>}
+        {savedNotice && (
+          <span className="text-sm text-emerald-600">
+            Gemt.{updatedBookings > 0 && ` Mailadressen er også opdateret på ${updatedBookings} ${updatedBookings === 1 ? "booking" : "bookinger"} i kalenderen.`}
+          </span>
+        )}
 
         <div className="ml-auto flex items-center gap-4">
           {!org.internal && (
