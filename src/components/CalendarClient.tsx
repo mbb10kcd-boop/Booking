@@ -23,7 +23,15 @@ import {
 import { capitalizeDaDate, formatDaDate, formatDaTime } from "@/lib/ai/messages";
 import { isoWeekNumber, localISODate, nowLocalDateTimeString, roundDateTimeLocalString } from "@/lib/date";
 import { BookingFormModal } from "./BookingFormModal";
-import { DEFAULT_LIGHT_LEVEL, LIGHT_LEVELS, facilityHasLightControl } from "@/lib/lightLevels";
+import {
+  DEFAULT_LIGHT_BY_HALL,
+  LIGHT_LEVELS_BY_HALL,
+  facilityHasLightControl,
+  lightHallOf,
+  normalizeLightLevelForHall,
+  shownLightLevel,
+  type LightHall,
+} from "@/lib/lightLevels";
 import { DayNoteModal } from "./DayNoteModal";
 
 type ViewMode = "ugeplan" | "dag";
@@ -481,7 +489,8 @@ function bookingTooltip(booking: BookingDTO, facilityNameStr: string, organizati
   ];
   if (booking.seasonGroupId) lines.push("↻ Sæsonbooking (gentages ugentligt)");
   if (booking.important) lines.push("⚑ VIGTIG/KAMP");
-  if (booking.lightLevel && booking.lightLevel !== 400) lines.push(`💡 Lys: ${booking.lightLevel} lux`);
+  const shownLux = shownLightLevel(booking.lightLevel);
+  if (shownLux) lines.push(`💡 Lys: ${shownLux} lux`);
   if (organizationNameStr) lines.push(`Forening: ${organizationNameStr}`);
   if (booking.contactName) lines.push(`Kontakt: ${booking.contactName}`);
   if (booking.contactEmail) lines.push(`E-mail: ${booking.contactEmail}`);
@@ -1255,6 +1264,7 @@ export function CalendarClient({
           onEdit={() => quickEdit(contextMenu.booking)}
           onToggleImportant={() => quickToggleImportant(contextMenu.booking)}
           hasLight={facilityHasLightControl(contextMenu.booking.facilityId, facilities)}
+          lightHall={lightHallOf(contextMenu.booking.facilityId, facilities) ?? "opvisning"}
           onSetLight={(level, wholeSeason) => quickSetLight(contextMenu.booking, level, wholeSeason)}
           onCancelDay={() => quickCancelBooking(contextMenu.booking)}
           onCancelSeason={() => quickCancelSeason(contextMenu.booking)}
@@ -1322,6 +1332,7 @@ function BookingContextMenu({
   onEdit,
   onToggleImportant,
   hasLight,
+  lightHall,
   onSetLight,
   onCancelDay,
   onCancelSeason,
@@ -1341,6 +1352,7 @@ function BookingContextMenu({
   onEdit: () => void;
   onToggleImportant: () => void;
   hasLight: boolean;
+  lightHall: LightHall;
   onSetLight: (level: number, wholeSeason: boolean) => void;
   onCancelDay: () => void;
   onCancelSeason: () => void;
@@ -1410,8 +1422,8 @@ function BookingContextMenu({
         <div className="px-3 py-2 border-t border-b border-slate-100 space-y-1.5">
           <div className="text-xs font-medium text-slate-500">💡 Lys i hallen{isSeason ? " (kun denne dag)" : ""}</div>
           <div className="flex gap-1">
-            {LIGHT_LEVELS.map((lux) => {
-              const active = (booking.lightLevel ?? DEFAULT_LIGHT_LEVEL) === lux;
+            {LIGHT_LEVELS_BY_HALL[lightHall].map((lux) => {
+              const active = normalizeLightLevelForHall(booking.lightLevel ?? DEFAULT_LIGHT_BY_HALL[lightHall], lightHall) === lux;
               return (
                 <button
                   key={lux}
@@ -1429,7 +1441,7 @@ function BookingContextMenu({
             <>
               <div className="text-xs font-medium text-slate-500 pt-1">💡 Lys resten af sæsonen</div>
               <div className="flex gap-1">
-                {LIGHT_LEVELS.map((lux) => (
+                {LIGHT_LEVELS_BY_HALL[lightHall].map((lux) => (
                   <button
                     key={lux}
                     onClick={() => onSetLight(lux, true)}
@@ -1876,7 +1888,7 @@ function DayGridView({
                       <div className="font-medium truncate leading-tight">
                         {b.important && <span className="mr-0.5">⚑</span>}
                         {b.seasonGroupId && <span className="mr-0.5">↻</span>}
-                        {b.lightLevel && b.lightLevel !== 400 && <span className="mr-0.5" title={`Lys: ${b.lightLevel} lux`}>💡{b.lightLevel}</span>}
+                        {shownLightLevel(b.lightLevel) && <span className="mr-0.5" title={`Lys: ${shownLightLevel(b.lightLevel)} lux`}>💡{shownLightLevel(b.lightLevel)}</span>}
                         {b.title}
                       </div>
                       <div className="opacity-75 leading-tight">
@@ -2263,7 +2275,7 @@ function WeekMatrixView({
                   <div className="text-[12px] font-semibold leading-tight break-words">
                     {b.important && <span title="VIGTIG/KAMP">⚑ </span>}
                     {season && <span title="Sæsonbooking - gentages ugentligt">↻ </span>}
-                    {b.lightLevel && b.lightLevel !== 400 && <span title={`Lys: ${b.lightLevel} lux`}>💡{b.lightLevel} </span>}
+                    {shownLightLevel(b.lightLevel) && <span title={`Lys: ${shownLightLevel(b.lightLevel)} lux`}>💡{shownLightLevel(b.lightLevel)} </span>}
                     {b.title}
                   </div>
                   {org && height >= 72 && <div className="text-[10.5px] leading-tight opacity-80 truncate">{org}</div>}
@@ -2277,7 +2289,7 @@ function WeekMatrixView({
                 <div className="text-[11px] font-semibold leading-tight truncate">
                   <span className="tabular-nums font-bold">{fmtHM(startMin)}</span> {b.important ? "⚑ " : ""}
                   {season ? "↻ " : ""}
-                  {b.lightLevel && b.lightLevel !== 400 ? `💡${b.lightLevel} ` : ""}
+                  {shownLightLevel(b.lightLevel) ? `💡${shownLightLevel(b.lightLevel)} ` : ""}
                   {b.title}
                 </div>
               )}
@@ -2762,10 +2774,10 @@ function BookingDetail({
               <span className="font-medium text-slate-800">{booking.contactEmail}</span>
             </div>
           )}
-          {booking.lightLevel && booking.lightLevel !== 400 && (
+          {shownLightLevel(booking.lightLevel) && (
             <div className="flex justify-between">
               <span className="text-slate-500">Lys i hallen</span>
-              <span className="font-semibold text-amber-700">💡 {booking.lightLevel} lux</span>
+              <span className="font-semibold text-amber-700">💡 {shownLightLevel(booking.lightLevel)} lux</span>
             </div>
           )}
           {booking.accessCode && (
