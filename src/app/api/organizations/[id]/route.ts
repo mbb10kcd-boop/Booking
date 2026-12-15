@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, schema } from "@/db";
 import { eq } from "drizzle-orm";
 import { logAudit } from "@/lib/audit";
+import { invalidEmails, normalizeEmails } from "@/lib/emails";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -14,6 +15,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const body = await req.json();
+  if ("contactEmail" in body) {
+    const bad = invalidEmails(body.contactEmail);
+    if (bad.length > 0) {
+      return NextResponse.json({ error: `Ugyldig mailadresse: ${bad.join(", ")}` }, { status: 400 });
+    }
+    body.contactEmail = normalizeEmails(body.contactEmail);
+  }
   await db.update(schema.organizations).set(body).where(eq(schema.organizations.id, id));
   await logAudit("organization", id, "opdateret", JSON.stringify(body));
   const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, id));
