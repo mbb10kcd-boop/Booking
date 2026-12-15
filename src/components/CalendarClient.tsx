@@ -23,6 +23,7 @@ import {
 import { capitalizeDaDate, formatDaDate, formatDaTime } from "@/lib/ai/messages";
 import { isoWeekNumber, localISODate, nowLocalDateTimeString, roundDateTimeLocalString } from "@/lib/date";
 import { BookingFormModal } from "./BookingFormModal";
+import { useMissingEmailPrompt } from "./MissingEmailPrompt";
 import {
   DEFAULT_LIGHT_BY_HALL,
   LIGHT_LEVELS_BY_HALL,
@@ -513,6 +514,8 @@ export function CalendarClient({
 }) {
   const [facilities] = useState(initialFacilities);
   const [organizations] = useState(initialOrganizations);
+  // Aflysning af en booking uden mailadresse: dialog hvor man kan skrive en adresse ind (med forslag fra foreninger).
+  const { askEmailIfMissing, emailDialog } = useMissingEmailPrompt(organizations);
   const [bookings, setBookings] = useState<BookingDTO[]>([]);
   const [dayNotes, setDayNotes] = useState<DayNoteDTO[]>([]);
   const [view, setView] = useState<ViewMode>("ugeplan");
@@ -789,11 +792,13 @@ export function CalendarClient({
     if (!window.confirm(`Aflys ${label} "${booking.title}"?`.replace("  ", " "))) return;
     const reason = askCancelReason();
     if (reason === null) return;
+    const mail = await askEmailIfMissing(booking, false);
+    if (mail.action === "cancel") return;
     setContextMenu(null);
     await fetch(`/api/bookings/${booking.id}`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason }),
+      body: JSON.stringify({ reason, ...(mail.action === "send" ? { email: mail.email } : {}) }),
     });
     loadBookings();
   }
@@ -803,11 +808,13 @@ export function CalendarClient({
     if (!window.confirm(`Aflys HELE sæsonen "${booking.title}" (alle kommende forekomster)?`)) return;
     const reason = askCancelReason();
     if (reason === null) return;
+    const mail = await askEmailIfMissing(booking, true);
+    if (mail.action === "cancel") return;
     setContextMenu(null);
     await fetch(`/api/bookings/season/${booking.seasonGroupId}`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason }),
+      body: JSON.stringify({ reason, ...(mail.action === "send" ? { email: mail.email } : {}) }),
     });
     loadBookings();
   }
@@ -1249,6 +1256,8 @@ export function CalendarClient({
           }}
         />
       )}
+
+      {emailDialog}
 
       {contextMenu && (
         <BookingContextMenu
@@ -2651,6 +2660,7 @@ function BookingDetail({
   const [seasonBusy, setSeasonBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [toggleBusy, setToggleBusy] = useState(false);
+  const { askEmailIfMissing, emailDialog } = useMissingEmailPrompt(organizations);
   const isSeason = !!booking.seasonGroupId;
 
   /** Sætter/fjerner VIGTIG/KAMP direkte fra detaljevisningen, uden at åbne redigeringsformularen. */
@@ -2668,11 +2678,13 @@ function BookingDetail({
   async function cancelBooking() {
     const reason = askCancelReason();
     if (reason === null) return;
+    const mail = await askEmailIfMissing(booking, false);
+    if (mail.action === "cancel") return;
     setBusy(true);
     await fetch(`/api/bookings/${booking.id}`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason }),
+      body: JSON.stringify({ reason, ...(mail.action === "send" ? { email: mail.email } : {}) }),
     });
     setBusy(false);
     onChanged();
@@ -2696,11 +2708,13 @@ function BookingDetail({
   async function cancelSeason() {
     const reason = askCancelReason();
     if (reason === null) return;
+    const mail = await askEmailIfMissing(booking, true);
+    if (mail.action === "cancel") return;
     setSeasonBusy(true);
     await fetch(`/api/bookings/season/${booking.seasonGroupId}`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason }),
+      body: JSON.stringify({ reason, ...(mail.action === "send" ? { email: mail.email } : {}) }),
     });
     setSeasonBusy(false);
     onChanged();
@@ -2720,6 +2734,7 @@ function BookingDetail({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-slate-900/40 p-0 md:p-4">
+      {emailDialog}
       <div className="w-full md:max-w-md bg-white rounded-t-2xl md:rounded-2xl shadow-xl">
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
           <h3 className="font-semibold text-slate-900">{booking.title}</h3>
