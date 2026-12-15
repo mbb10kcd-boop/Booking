@@ -7,6 +7,7 @@ import { getAllFacilities } from "@/lib/facilities";
 import { findConflicts } from "@/lib/conflicts";
 import { desc, eq, like, or } from "drizzle-orm";
 import { localISODate } from "@/lib/date";
+import { splitEmails } from "@/lib/emails";
 
 /** Udregner alle datoer for en ugentlig gentagelse mellem periodStart og periodEnd for en given ugedag */
 function weeklyOccurrences(periodStart: string, periodEnd: string, weekday: number): string[] {
@@ -43,10 +44,9 @@ export async function POST(req: NextRequest) {
   // Forsøg at genkende foreningen på navn eller kontakt-mail
   let matchedOrganizationId: string | null = null;
   if (parsed.contactEmail) {
-    const [byEmail] = await db
-      .select()
-      .from(schema.organizations)
-      .where(eq(schema.organizations.contactEmail, parsed.contactEmail));
+    const wanted = parsed.contactEmail.toLowerCase();
+    const orgs = await db.select().from(schema.organizations);
+    const byEmail = orgs.find((o) => splitEmails(o.contactEmail).some((e) => e.toLowerCase() === wanted));
     if (byEmail) matchedOrganizationId = byEmail.id;
   }
   if (!matchedOrganizationId && parsed.organizationName) {
