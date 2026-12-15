@@ -16,6 +16,7 @@ const TYPE_LABELS: Record<string, string> = {
   konflikt: "Konflikt",
   afvisning: "Afvisning",
   kontrolgebyr: "Kontrolgebyr",
+  foreningsmail: "Fællesmail",
 };
 
 /** "2026-12-10" -> ["2026-12-10", "10-12-2026", "10/12/2026", "10.12.2026"], så man kan søge på en dato i den form man plejer. */
