@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { EmailListInput } from "@/components/EmailListInput";
+import { OrganizationBroadcast } from "@/components/OrganizationBroadcast";
+import { splitEmails } from "@/lib/emails";
 import Link from "next/link";
 import type { OrganizationDTO } from "@/lib/clientTypes";
 
@@ -71,12 +73,22 @@ export function OrganizationsClient({ initialOrganizations }: { initialOrganizat
     refresh();
   }
 
+  // Foreninger der faktisk bruges (godkendte, ikke arkiverede, ikke interne) uden nogen mailadresse.
+  const hasNoMail = (o: OrganizationDTO) => splitEmails(o.contactEmail).length === 0;
+  const noMail = organizations.filter((o) => o.status === "godkendt" && !o.archived && !o.internal && hasNoMail(o)).length;
   const pending = organizations.filter((o) => o.status === "afventer_godkendelse");
   const rest = organizations.filter((o) => o.status !== "afventer_godkendelse");
 
   return (
     <div className="p-4 md:p-8 max-w-4xl">
-      <div className="flex justify-end mb-4">
+      {noMail > 0 && (
+        <div className="mb-3 text-sm text-amber-700">
+          <span className="text-amber-400">★</span> {noMail} {noMail === 1 ? "forening mangler" : "foreninger mangler"} en mailadresse, så de ikke får besked
+          om aflysninger og flytninger.
+        </div>
+      )}
+      <div className="flex flex-wrap justify-end gap-2 mb-4">
+        {!showForm && <OrganizationBroadcast organizations={organizations} />}
         <button onClick={() => setShowForm((s) => !s)} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
           {showForm ? "Luk" : "+ Ny forening"}
         </button>
@@ -157,8 +169,17 @@ export function OrganizationsClient({ initialOrganizations }: { initialOrganizat
           <Link
             key={o.id}
             href={`/foreninger/${o.id}`}
-            className={`flex items-center justify-between px-4 py-3 hover:bg-slate-50 ${o.archived ? "opacity-60" : ""}`}
+            className={`relative flex items-center justify-between px-4 py-3 hover:bg-slate-50 ${o.archived ? "opacity-60" : ""}`}
           >
+            {hasNoMail(o) && (
+              <span
+                className="absolute top-1 right-2 text-base leading-none text-amber-400"
+                title="Ingen mailadresse registreret - foreningen får ikke besked om aflysninger og flytninger"
+                aria-label="Mangler mailadresse"
+              >
+                ★
+              </span>
+            )}
             <div>
               <div className="font-medium text-slate-900">
                 {o.name}
