@@ -7,6 +7,7 @@ import { findConflicts, findWarnings } from "@/lib/conflicts";
 import { notifyCancellation, notifyMove } from "@/lib/notifications";
 import { resetAccessCodeForBooking, revokeAccessCodesForBooking } from "@/lib/accessCodes";
 import { normalizeLightLevel } from "@/lib/lightLevels";
+import { invalidEmails, normalizeEmails, splitEmails } from "@/lib/emails";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -125,9 +126,21 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   // "silent" = "Slet stille": bookingen fjernes fra kalenderen, men kommer IKKE
   // på aflysningslisten på hjemmesiden (cancelledAt sættes ikke) og der sendes
   // ingen mails. Bruges når der rykkes rundt og aflysningslisten ikke skal fyldes.
-  const { reason, silent } = (await req.json().catch(() => ({}))) as { reason?: string; silent?: boolean };
-  const [existing] = await db.select().from(schema.bookings).where(eq(schema.bookings.id, id));
-  if (!existing) return NextResponse.json({ error: "Ikke fundet" }, { status: 404 });
+  // "email" = mailadresse(r) skrevet ind ved aflysningen, fordi bookingen ingen modtager havde.
+  // Den gemmes på bookingen (contactEmail), så aflysningsmailen - og evt. senere beskeder - kan sendes.
+  const { reason, silent, email } = (await req.json().catch(() => ({}))) as { reason?: string; silent?: boolean; email?: string };
+  const [loaded] = await db.select().from(schema.bookings).where(eq(schema.bookings.id, id));
+  if (!loaded) return NextResponse.json({ error: "Ikke fundet" }, { status: 404 });
+  let existing = loaded;
+  if (email && !silent) {
+    const bad = invalidEmails(email);
+    if (bad.length > 0) return NextResponse.json({ error: `Ugyldig mailadresse: ${bad.join(", ")}` }, { status: 400 });
+    const merged = normalizeEmails([...splitEmails(loaded.contactEmail), ...splitEmails(email)].join(", "));
+    if (merged) {
+      await db.update(schema.bookings).set({ contactEmail: merged }).where(eq(schema.bookings.id, id));
+      existing = { ...loaded, contactEmail: merged };
+    }
+  }
 
   await db
     .update(schema.bookings)
