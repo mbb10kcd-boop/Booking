@@ -8,6 +8,7 @@ import { newId } from "@/lib/ids";
 import { resolveNotificationRecipients } from "@/lib/notifications";
 import { revokeAccessCodesForBookings } from "@/lib/accessCodes";
 import { sendNotification } from "@/lib/mailer";
+import { invalidEmails, normalizeEmails, splitEmails } from "@/lib/emails";
 
 /**
  * Aflyser en HEL sæson på én gang - alle forekomster der ikke allerede er
@@ -18,7 +19,12 @@ import { sendNotification } from "@/lib/mailer";
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ seasonGroupId: string }> }) {
   const { seasonGroupId } = await params;
   // "silent" = "Slet hele sæsonen stille": ingen aflysningsliste, ingen mail.
-  const { reason, silent } = (await req.json().catch(() => ({}))) as { reason?: string; silent?: boolean };
+  // "email" = mailadresse(r) skrevet ind ved aflysningen, fordi sæsonen ingen modtager havde - gemmes på de aflyste forekomster.
+  const { reason, silent, email } = (await req.json().catch(() => ({}))) as { reason?: string; silent?: boolean; email?: string };
+  if (email && !silent) {
+    const bad = invalidEmails(email);
+    if (bad.length > 0) return NextResponse.json({ error: `Ugyldig mailadresse: ${bad.join(", ")}` }, { status: 400 });
+  }
   const cancelledAt = nowLocalDateTimeString();
   const rows = await db.select().from(schema.bookings).where(eq(schema.bookings.seasonGroupId, seasonGroupId));
   if (rows.length === 0) return NextResponse.json({ error: "Ikke fundet" }, { status: 404 });
@@ -27,6 +33,15 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ s
   const toCancel = rows
     .filter((b) => b.status !== "aflyst" && b.startsAt.slice(0, 10) >= todayStr)
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+
+  if (email && !silent) {
+    for (let i = 0; i < toCancel.length; i++) {
+      const merged = normalizeEmails([...splitEmails(toCancel[i].contactEmail), ...splitEmails(email)].join(", "));
+      if (!merged) continue;
+      await db.update(schema.bookings).set({ contactEmail: merged }).where(eq(schema.bookings.id, toCancel[i].id));
+      toCancel[i] = { ...toCancel[i], contactEmail: merged };
+    }
+  }
 
   for (const booking of toCancel) {
     await db.update(schema.bookings).set(silent ? { status: "aflyst" } : { status: "aflyst", cancelledAt, cancelReason: reason?.trim() || null }).where(eq(schema.bookings.id, booking.id));
