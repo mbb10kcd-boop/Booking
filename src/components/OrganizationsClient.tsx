@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { EmailListInput } from "@/components/EmailListInput";
 import Link from "next/link";
 import type { OrganizationDTO } from "@/lib/clientTypes";
 
@@ -24,6 +25,8 @@ export function OrganizationsClient({ initialOrganizations }: { initialOrganizat
   const [cvr, setCvr] = useState("");
   const [contactName, setContactName] = useState("");
   const [contactEmail, setContactEmail] = useState("");
+  const [emailKey, setEmailKey] = useState(0);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [contactPhone, setContactPhone] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -46,12 +49,19 @@ export function OrganizationsClient({ initialOrganizations }: { initialOrganizat
   async function create() {
     if (!name.trim()) return;
     setSaving(true);
-    await fetch("/api/organizations", {
+    setCreateError(null);
+    const res = await fetch("/api/organizations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, cvr, contactName, contactEmail, contactPhone }),
     });
     setSaving(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setCreateError(data.error ?? "Kunne ikke oprette foreningen");
+      return;
+    }
+    setEmailKey((k) => k + 1);
     setName("");
     setCvr("");
     setContactName("");
@@ -93,9 +103,10 @@ export function OrganizationsClient({ initialOrganizations }: { initialOrganizat
             </div>
             <div className="col-span-2">
               <label className="block text-sm font-medium text-slate-700 mb-1">E-mail</label>
-              <input value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              <EmailListInput key={emailKey} value={contactEmail} onChange={setContactEmail} />
             </div>
           </div>
+          {createError && <div className="mb-2 text-sm text-red-600">{createError}</div>}
           <button onClick={create} disabled={saving} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
             {saving ? "Opretter..." : "Opret forening"}
           </button>
