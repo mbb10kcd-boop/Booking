@@ -6,6 +6,7 @@ import { findConflicts } from "@/lib/conflicts";
 import { logAudit } from "@/lib/audit";
 import { foreningBookingConfirmationMessage } from "@/lib/ai/messages";
 import { sendNotification } from "@/lib/mailer";
+import { splitEmails } from "@/lib/emails";
 
 /**
  * Foreningsportalens bookingtrin: opretter ÉN booking pr. valgt facilitet
@@ -92,7 +93,7 @@ export async function POST(req: NextRequest) {
 
   // Én samlet bekræftelsesmail (ikke én pr. facilitet), til BÅDE foreningens
   // registrerede kontaktmail og den ekstra mail (hvis tilføjet).
-  const recipients = Array.from(new Set([org.contactEmail, extraEmail].filter((r): r is string => !!r)));
+  const recipients = Array.from(new Set([...splitEmails(org.contactEmail), ...splitEmails(extraEmail)]));
   const message = foreningBookingConfirmationMessage({
     organizationName: org.name,
     facilityNames: facilities.map((f) => f.name),
