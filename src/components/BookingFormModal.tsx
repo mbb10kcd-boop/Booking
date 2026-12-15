@@ -5,7 +5,14 @@ import type { BookingDTO, FacilityDTO, OrganizationDTO } from "@/lib/clientTypes
 import { formatDaDate, formatDaTime } from "@/lib/ai/messages";
 import { roundDateTimeLocalString, stepDateTimeLocalString } from "@/lib/date";
 import { WheelStepInput } from "./WheelStepInput";
-import { DEFAULT_LIGHT_LEVEL, LIGHT_LEVELS, facilityHasLightControl, normalizeLightLevel } from "@/lib/lightLevels";
+import {
+  DEFAULT_LIGHT_BY_HALL,
+  LIGHT_LEVELS_BY_HALL,
+  facilityHasLightControl,
+  lightHallOf,
+  normalizeLightLevelForHall,
+  type LightHall,
+} from "@/lib/lightLevels";
 
 const DEFAULT_FACILITY_COLOR = "#64748b";
 
@@ -115,8 +122,10 @@ export function BookingFormModal({
   // for almindelig træning - se IMPORTANT_ACCENT_CLASS i statusLabels.ts for
   // hvordan det vises i kalenderen, og schema.ts for baggrunden.
   const [important, setImportant] = useState(booking?.important ?? false);
-  // Lysniveau i hallen (400/700/1000 lux) - sendes til CTS. Standard 400.
-  const [lightLevel, setLightLevel] = useState<number>(normalizeLightLevel(booking?.lightLevel ?? DEFAULT_LIGHT_LEVEL));
+  // Lysniveau i hallen - sendes til CTS. Niveauerne afhænger af hallen (Opvisningshallen 400/700/1000,
+  // Træningshallen 500/700) - se src/lib/lightLevels.ts. null = hallens standard; det gyldige niveau
+  // (lightLevel) udledes længere nede, når vi kender hallen.
+  const [lightRaw, setLightRaw] = useState<number | null>(booking?.lightLevel ?? null);
   // Ved redigering af en sæsonbooking: gælder et nyt lysniveau kun denne dag, eller hele resten af sæsonen?
   const [lightScope, setLightScope] = useState<"this" | "rest">("this");
   const [error, setError] = useState<string | null>(null);
@@ -170,7 +179,9 @@ export function BookingFormModal({
   }
 
   function lightLevelChanged(): boolean {
-    return !!booking && lightLevel !== normalizeLightLevel(booking.lightLevel ?? DEFAULT_LIGHT_LEVEL);
+    if (!booking) return false;
+    const bookingHall: LightHall = lightHallOf(booking.facilityId, facilities) ?? "opvisning";
+    return lightLevel !== normalizeLightLevelForHall(booking.lightLevel ?? DEFAULT_LIGHT_BY_HALL[bookingHall], bookingHall);
   }
 
   /** Er "hele resten af sæsonen" valgt for et ændret lysniveau, sættes niveauet nu på denne og alle senere forekomster. */
@@ -334,6 +345,14 @@ export function BookingFormModal({
       },
     ];
   });
+
+  // Hallen lysvælgeren gælder for (ved redigering: den valgte facilitet, ellers første facilitet med lysstyring).
+  const lightHall: LightHall =
+    (isEditing
+      ? lightHallOf(editFacilityId, facilities)
+      : slots.map((s) => lightHallOf(s.facilityId, facilities)).find((h) => h !== null)) ?? "opvisning";
+  const lightLevel = normalizeLightLevelForHall(lightRaw ?? DEFAULT_LIGHT_BY_HALL[lightHall], lightHall);
+  const setLightLevel = setLightRaw;
 
   // Sæsonbooking: når afkrydset, oprettes hver facilitet/tidsrum ovenfor ikke
   // som én booking, men som én booking PR. UGE fra facilitetens starttidspunkt
@@ -1148,10 +1167,10 @@ export function BookingFormModal({
           )}
 
           {(isEditing ? facilityHasLightControl(editFacilityId, facilities) : slots.some((s) => facilityHasLightControl(s.facilityId, facilities))) && (
-            <div className={`rounded-xl border p-3 ${lightLevel !== DEFAULT_LIGHT_LEVEL ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-slate-50/50"}`}>
+            <div className={`rounded-xl border p-3 ${lightLevel !== DEFAULT_LIGHT_BY_HALL[lightHall] ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-slate-50/50"}`}>
               <div className="text-sm font-medium text-slate-700 mb-2">💡 Lys i hallen</div>
               <div className="flex gap-2">
-                {LIGHT_LEVELS.map((lux) => (
+                {LIGHT_LEVELS_BY_HALL[lightHall].map((lux) => (
                   <button
                     key={lux}
                     type="button"
@@ -1162,7 +1181,7 @@ export function BookingFormModal({
                         : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
                     }`}
                   >
-                    {lux} lux{lux === DEFAULT_LIGHT_LEVEL ? " (standard)" : ""}
+                    {lux} lux{lux === DEFAULT_LIGHT_BY_HALL[lightHall] ? " (standard)" : ""}
                   </button>
                 ))}
               </div>
