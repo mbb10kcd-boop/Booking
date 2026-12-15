@@ -16,6 +16,7 @@ import { weekdayName } from "@/lib/statusLabels";
 import { localISODate, nowLocalDateTimeString } from "@/lib/date";
 import { notifyCancellation } from "@/lib/notifications";
 import { sendNotification } from "@/lib/mailer";
+import { splitEmails } from "@/lib/emails";
 
 /**
  * Personalets godkendelse/afvisning af en anmodning om aflysning/flytning
@@ -64,7 +65,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         ? `Hver ${weekdayName(new Date(`${sample.startsAt.slice(0, 10)}T00:00:00`).getDay()).toLowerCase()} kl. ${sample.startsAt.slice(11, 16).replace(":", ".")}-${sample.endsAt.slice(11, 16).replace(":", ".")}`
         : `${formatDaDate(sample.startsAt)} kl. ${sample.startsAt.slice(11, 16).replace(":", ".")}-${sample.endsAt.slice(11, 16).replace(":", ".")}`;
     const facilityName = facilities[0]?.name ?? "faciliteten";
-    const recipients = Array.from(new Set([org.contactEmail, request.extraEmail].filter((r): r is string => !!r)));
+    const recipients = Array.from(new Set([...splitEmails(org.contactEmail), ...splitEmails(request.extraEmail)]));
 
     if (status === "afvist") {
       await db
@@ -136,7 +137,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       .where(eq(schema.rescheduleRequests.id, id));
     await logAudit("reschedule_request", id, "afvist", undefined, "Personalet");
 
-    const recipients = Array.from(new Set([org.contactEmail, request.extraEmail].filter((r): r is string => !!r)));
+    const recipients = Array.from(new Set([...splitEmails(org.contactEmail), ...splitEmails(request.extraEmail)]));
     const message = rescheduleRejectedMessage({
       facilityNames: facilities.map((f) => f.name),
       startsAt: request.startsAt,
@@ -204,7 +205,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     createdBookings.push(finalBooking);
   }
 
-  const recipients = Array.from(new Set([org.contactEmail, request.extraEmail].filter((r): r is string => !!r)));
+  const recipients = Array.from(new Set([...splitEmails(org.contactEmail), ...splitEmails(request.extraEmail)]));
   const message = foreningBookingConfirmationMessage({
     organizationName: org.name,
     facilityNames: facilities.map((f) => f.name),
