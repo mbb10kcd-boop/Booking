@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { EmailListInput } from "@/components/EmailListInput";
-import { normalizeEmails } from "@/lib/emails";
+import { normalizeEmails, splitEmails } from "@/lib/emails";
 
 interface OrganizationEditable {
   id: string;
@@ -158,6 +158,11 @@ export function OrganizationEditClient({
         <div>
           <label className="block text-slate-500 mb-1">E-mail</label>
           <EmailListInput value={contactEmail} onChange={setContactEmail} />
+          {splitEmails(contactEmail).length === 0 && (
+            <p className="mt-1 text-xs text-amber-700">
+              <span className="text-amber-400">★</span> Ingen mailadresse - foreningen får ikke besked om aflysninger og flytninger.
+            </p>
+          )}
           <p className="mt-1 text-xs text-slate-400">
             Alle adresser får automatisk besked ved fremtidige aflysninger og flytninger af foreningens bookinger.
           </p>
