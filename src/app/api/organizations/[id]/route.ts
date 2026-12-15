@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, schema } from "@/db";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { logAudit } from "@/lib/audit";
 import { invalidEmails, normalizeEmails } from "@/lib/emails";
 
@@ -22,10 +22,52 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
     body.contactEmail = normalizeEmails(body.contactEmail);
   }
+  const [before] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, id));
   await db.update(schema.organizations).set(body).where(eq(schema.organizations.id, id));
   await logAudit("organization", id, "opdateret", JSON.stringify(body));
   const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, id));
-  return NextResponse.json(org);
+
+  // Bookinger får en kopi af foreningens mail, når de oprettes (og kalenderen viser den kopi).
+  // Rettes foreningens mail, opdateres kopien på de bookinger, der stadig har foreningens GAMLE
+  // mail (eller ingen). Bookinger med en anden, bevidst valgt kontaktmail røres ikke.
+  let updatedBookings = 0;
+  if (before && org && "contactEmail" in body) {
+    const oldNorm = normalizeEmails(before.contactEmail) ?? "";
+    const newNorm = org.contactEmail ?? null;
+    if (oldNorm !== (newNorm ?? "")) {
+      const rows = await db
+        .select({ contactEmail: schema.bookings.contactEmail })
+        .from(schema.bookings)
+        .where(eq(schema.bookings.organizationId, id));
+      const staleValues = new Set<string | null>();
+      for (const r of rows) {
+        if ((normalizeEmails(r.contactEmail) ?? "") === oldNorm) {
+          staleValues.add(r.contactEmail);
+          updatedBookings++;
+        }
+      }
+      for (const value of staleValues) {
+        await db
+          .update(schema.bookings)
+          .set({ contactEmail: newNorm })
+          .where(
+            and(
+              eq(schema.bookings.organizationId, id),
+              value === null ? isNull(schema.bookings.contactEmail) : eq(schema.bookings.contactEmail, value),
+            ),
+          );
+      }
+      if (updatedBookings > 0) {
+        await logAudit(
+          "organization",
+          id,
+          "mail_opdateret_paa_bookinger",
+          `Kontaktmail rettet fra "${before.contactEmail ?? ""}" til "${newNorm ?? ""}" på ${updatedBookings} bookinger`,
+        );
+      }
+    }
+  }
+  return NextResponse.json({ ...org, updatedBookings });
 }
 
 /**
