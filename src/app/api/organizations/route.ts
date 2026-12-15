@@ -3,6 +3,7 @@ import { db, schema } from "@/db";
 import { newId } from "@/lib/ids";
 import { logAudit } from "@/lib/audit";
 import { desc, asc } from "drizzle-orm";
+import { invalidEmails, normalizeEmails } from "@/lib/emails";
 
 export async function GET() {
   // "Interne" organisationer (fx GIC, se schema.ts) sorteres altid øverst,
@@ -17,6 +18,10 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
+  const bad = invalidEmails(body.contactEmail);
+  if (bad.length > 0) {
+    return NextResponse.json({ error: `Ugyldig mailadresse: ${bad.join(", ")}` }, { status: 400 });
+  }
   const id = newId("org");
   const org = {
     id,
@@ -24,7 +29,7 @@ export async function POST(req: NextRequest) {
     cvr: body.cvr ?? null,
     address: body.address ?? null,
     contactName: body.contactName ?? null,
-    contactEmail: body.contactEmail ?? null,
+    contactEmail: normalizeEmails(body.contactEmail),
     contactPhone: body.contactPhone ?? null,
     notes: body.notes ?? null,
     billingInfo: body.billingInfo ?? null,
