@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { EmailListInput } from "@/components/EmailListInput";
+import { normalizeEmails } from "@/lib/emails";
 
 interface OrganizationEditable {
   id: string;
@@ -44,7 +46,7 @@ export function OrganizationEditClient({
     cvr !== (org.cvr ?? "") ||
     address !== (org.address ?? "") ||
     contactName !== (org.contactName ?? "") ||
-    contactEmail !== (org.contactEmail ?? "") ||
+    (normalizeEmails(contactEmail) ?? "") !== (normalizeEmails(org.contactEmail) ?? "") ||
     contactPhone !== (org.contactPhone ?? "");
 
   async function save() {
@@ -63,13 +65,14 @@ export function OrganizationEditClient({
         cvr: cvr || null,
         address: address || null,
         contactName: contactName || null,
-        contactEmail: contactEmail || null,
+        contactEmail: normalizeEmails(contactEmail),
         contactPhone: contactPhone || null,
       }),
     });
     setSaving(false);
     if (!res.ok) {
-      setError("Kunne ikke gemme ændringerne");
+      const data = await res.json().catch(() => ({}));
+      setError(data.error ?? "Kunne ikke gemme ændringerne");
       return;
     }
     const updated = await res.json();
@@ -152,13 +155,9 @@ export function OrganizationEditClient({
         </div>
         <div>
           <label className="block text-slate-500 mb-1">E-mail</label>
-          <input
-            value={contactEmail}
-            onChange={(e) => setContactEmail(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
+          <EmailListInput value={contactEmail} onChange={setContactEmail} />
           <p className="mt-1 text-xs text-slate-400">
-            Bruges automatisk til fremtidige aflysnings- og flyttemails for foreningens bookinger.
+            Alle adresser får automatisk besked ved fremtidige aflysninger og flytninger af foreningens bookinger.
           </p>
         </div>
         <div>
