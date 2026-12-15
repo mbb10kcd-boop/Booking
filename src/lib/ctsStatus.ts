@@ -14,7 +14,7 @@
  * bookingerne i databasen.
  */
 import type { Booking } from "@/lib/conflicts";
-import { normalizeLightLevel } from "@/lib/lightLevels";
+import { lightHallFromName, normalizeLightLevelForHall } from "@/lib/lightLevels";
 
 export interface CtsFacility {
   id: string;
@@ -35,7 +35,7 @@ export interface CtsZoneStatus {
   name: string;
   light: "ON" | "OFF";
   on: boolean;
-  /** Lysniveau lige nu i lux: 0 (slukket), 400, 700 eller 1000. Ved overlap vinder det højeste. */
+  /** Lysniveau lige nu i lux: 0 (slukket) eller et niveau: 400/700/1000 i Opvisningshallen, 500/700 i Træningshallen. Ved overlap vinder det højeste. */
   lux: number;
   /** Hvis ON: vinduet vi er i lige nu. */
   current: CtsWindow | null;
@@ -107,7 +107,7 @@ export function computeCtsStatus(opts: {
     const s = toMin(b.startsAt);
     const e = toMin(b.endsAt);
     if (Number.isNaN(s) || Number.isNaN(e) || e <= s) continue;
-    list.push([s - opts.leadMinutes, e + opts.lagMinutes, normalizeLightLevel(b.lightLevel)]);
+    list.push([s - opts.leadMinutes, e + opts.lagMinutes, normalizeLightLevelForHall(b.lightLevel, lightHallFromName(root.name))]);
     zoneIncludes.get(root.id)!.add(f.name);
   }
 
