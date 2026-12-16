@@ -23,8 +23,8 @@ export const dynamic = "force-dynamic";
  *   X-API-Key: <nøgle>
  *
  * Valgfrie indstillinger (Render-miljøvariabler, kan overstyres pr. kald til test):
- *   CTS_LEAD_MINUTES  minutter lyset tændes FØR en booking (standard 15)  - ?lead=
- *   CTS_LAG_MINUTES   minutter lyset er tændt EFTER en booking (standard 15) - ?lag=
+ *   CTS_LEAD_MINUTES  minutter lyset tændes FØR en booking (standard 5)   - ?lead=
+ *   CTS_LAG_MINUTES   minutter lyset er tændt EFTER en booking (standard 5)  - ?lag=
  *   CTS_EXCLUDED_STATUSES  kommasepareret liste af statusser der ikke tænder lyset
  *   CTS_ZONES         kommasepareret liste af zone-id'er der vises (standard: alle), fx "traeningshallen"
  */
@@ -67,8 +67,8 @@ export async function GET(req: NextRequest) {
   }
 
   const sp = req.nextUrl.searchParams;
-  const lead = num(sp.get("lead"), num(process.env.CTS_LEAD_MINUTES, 15));
-  const lag = num(sp.get("lag"), num(process.env.CTS_LAG_MINUTES, 15));
+  const lead = num(sp.get("lead"), num(process.env.CTS_LEAD_MINUTES, 5));
+  const lag = num(sp.get("lag"), num(process.env.CTS_LAG_MINUTES, 5));
   const excluded = process.env.CTS_EXCLUDED_STATUSES
     ? process.env.CTS_EXCLUDED_STATUSES.split(",").map((s) => s.trim()).filter(Boolean)
     : DEFAULT_EXCLUDED_STATUSES;
