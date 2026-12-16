@@ -2067,9 +2067,22 @@ function WeekMatrixView({
   const [, setTick] = useState(0);
 
   useEffect(() => {
-    // Holder "nu"-stregen opdateret.
-    const t = setInterval(() => setTick((x) => x + 1), 60000);
-    return () => clearInterval(t);
+    // Holder "nu"-stregen opdateret. Baggrundsfaner og computere i dvale sætter timere på pause, så
+    // vi opdaterer både hvert 15. sekund og med det samme når fanen/vinduet bliver aktivt igen.
+    const bump = () => setTick((x) => x + 1);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") bump();
+    };
+    const t = setInterval(bump, 15000);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", bump);
+    window.addEventListener("pageshow", bump);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", bump);
+      window.removeEventListener("pageshow", bump);
+    };
   }, []);
 
   const live = bookings.filter((b) => b.status !== "aflyst" && b.status !== "afvist");
