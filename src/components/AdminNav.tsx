@@ -13,6 +13,7 @@ const LINKS = [
   { href: "/anmodninger", label: "Anmodninger", icon: "⇄" },
   { href: "/skaerme", label: "Infoskærme", icon: "▣" },
   { href: "/notifikationer", label: "Beskeder", icon: "↻" },
+  { href: "/timer", label: "Timeopgørelse", icon: "Σ" },
   { href: "/rabatkoder", label: "Rabatkoder", icon: "%" },
   { href: "/winkas-log", label: "Winkas-log", icon: "⇪" },
 ];
