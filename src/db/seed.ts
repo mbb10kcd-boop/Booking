@@ -63,6 +63,7 @@ async function ensureColumns() {
     ["bookings", "discount_code", "TEXT"],
     ["bookings", "light_level", "INTEGER"],
     ["organizations", "show_on_cancel_list", "INTEGER DEFAULT 1"],
+    ["organizations", "portal_login", "INTEGER DEFAULT 1"],
   ];
   await sqlite.execute(
     `CREATE TABLE IF NOT EXISTS discount_codes (
@@ -79,12 +80,33 @@ async function ensureColumns() {
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     )`
   );
+  await sqlite.execute(
+    `CREATE TABLE IF NOT EXISTS portal_login_codes (
+      id TEXT PRIMARY KEY NOT NULL,
+      email TEXT NOT NULL,
+      code_hash TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    )`
+  );
   for (const [table, column, type] of wanted) {
     const info = await sqlite.execute(`PRAGMA table_info(${table})`);
     if (info.rows.length === 0) continue; // tabellen findes ikke endnu (push opretter den)
     if (!info.rows.some((r) => r.name === column)) {
       await sqlite.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
       console.log(`Tilføjede manglende kolonne ${table}.${column}`);
+    }
+  }
+  // Engangs-startværdi (huskes i app_settings, så den ikke overskriver senere valg).
+  await sqlite.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)");
+  const orgCols = await sqlite.execute("PRAGMA table_info(organizations)");
+  if (orgCols.rows.some((r) => r.name === "portal_login")) {
+    const done = await sqlite.execute("SELECT value FROM app_settings WHERE key = 'portal_login_initialised'");
+    if (done.rows.length === 0) {
+      await sqlite.execute("UPDATE organizations SET portal_login = COALESCE(show_on_cancel_list, 1)");
+      await sqlite.execute("INSERT INTO app_settings (key, value) VALUES ('portal_login_initialised', '1')");
+      console.log("Startede organizations.portal_login ud fra show_on_cancel_list");
     }
   }
 }
