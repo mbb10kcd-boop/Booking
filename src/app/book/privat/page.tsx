@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { BookingDTO, FacilityDTO } from "@/lib/clientTypes";
 import { formatDaDate, formatDaTime, capitalizeDaDate } from "@/lib/ai/messages";
 import { combineDateAndTime, localISODate, addDays, nowLocalDateTimeString } from "@/lib/date";
+import { navigateTopLevel } from "@/lib/embed";
 
 type Step = "facilitet" | "tid" | "info" | "betaling" | "kvittering";
 
@@ -280,7 +281,7 @@ export default function PublicBookingPortal() {
     }
     if (data.redirectUrl) {
       // Videre til Nexis betalingsside (Dankort/MobilePay). Knappen forbliver optaget, til siden skifter.
-      window.location.href = data.redirectUrl;
+      navigateTopLevel(data.redirectUrl);
       return;
     }
     setBusy(false);
