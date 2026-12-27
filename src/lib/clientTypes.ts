@@ -64,6 +64,7 @@ export interface OrganizationDTO {
   status: "godkendt" | "afventer_godkendelse" | "afvist";
   internal: boolean | null;
   archived: boolean | null;
+  portalLogin?: boolean | null;
 }
 
 export interface RescheduleRequestDTO {
