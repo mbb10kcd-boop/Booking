@@ -1,4 +1,5 @@
 import { notifyStaff } from "@/lib/mailer";
+import { requirePortalOrg } from "@/lib/portalAuth";
 import { NextRequest, NextResponse } from "next/server";
 import { db, schema } from "@/db";
 import { and, eq } from "drizzle-orm";
@@ -29,6 +30,9 @@ export async function POST(req: NextRequest) {
   if (!organizationId || (!seasonGroupId && !bookingId) || !scope) {
     return NextResponse.json({ error: "Vælg venligst hvad der skal aflyses" }, { status: 400 });
   }
+  // Kun en indlogget foreningsbruger, der står som kontakt på foreningen, må handle for den.
+  const auth = await requirePortalOrg(req, organizationId);
+  if (!auth.ok) return auth.res;
   const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, organizationId));
   if (!org) return NextResponse.json({ error: "Forening ikke fundet" }, { status: 404 });
   if (org.status !== "godkendt") {
