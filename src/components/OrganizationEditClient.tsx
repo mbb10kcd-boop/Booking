@@ -16,6 +16,7 @@ interface OrganizationEditable {
   archived: boolean | null;
   internal: boolean;
   showOnCancelList: boolean;
+  portalLogin: boolean;
 }
 
 export function OrganizationEditClient({
@@ -92,6 +93,17 @@ export function OrganizationEditClient({
       body: JSON.stringify({ showOnCancelList: next }),
     });
     if (!res.ok) setOrg((o) => ({ ...o, showOnCancelList: prev }));
+  }
+
+  async function togglePortalLogin(next: boolean) {
+    const prev = org.portalLogin;
+    setOrg((o) => ({ ...o, portalLogin: next }));
+    const res = await fetch(`/api/organizations/${org.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ portalLogin: next }),
+    });
+    if (!res.ok) setOrg((o) => ({ ...o, portalLogin: prev }));
   }
 
   async function toggleArchived() {
@@ -196,6 +208,22 @@ export function OrganizationEditClient({
           <span className="font-medium text-slate-700">KAN VÆLGES PÅ AFLYSNINGSLISTER</span>
           <span className="block text-xs text-slate-400">
             Når der er sat kryds, står foreningen i rullemenuen på den offentlige aflysningsliste. Gemmes med det samme.
+          </span>
+        </span>
+      </label>
+
+      <label className="flex items-start gap-2 text-sm cursor-pointer">
+        <input
+          type="checkbox"
+          checked={org.portalLogin}
+          onChange={(e) => togglePortalLogin(e.target.checked)}
+          className="mt-0.5 h-4 w-4"
+        />
+        <span>
+          <span className="font-medium text-slate-700">KAN LOGGE IND I FORENINGSBOOKING</span>
+          <span className="block text-xs text-slate-400">
+            Når der er sat kryds, kan de, hvis mailadresse står ovenfor, logge ind på bookingsiden og booke, se og aflyse
+            for foreningen. Fjern krydset for fx pedel eller andre, der ikke er rigtige foreninger. Gemmes med det samme.
           </span>
         </span>
       </label>
