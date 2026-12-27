@@ -35,6 +35,7 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
             archived: org.archived,
             internal: org.internal ?? false,
             showOnCancelList: org.showOnCancelList !== false,
+            portalLogin: org.portalLogin !== false,
           }}
           bookingCount={bookings.length}
         />
