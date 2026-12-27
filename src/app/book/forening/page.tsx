@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { FacilityDTO } from "@/lib/clientTypes";
 import { formatDaDate, capitalizeDaDate } from "@/lib/ai/messages";
 import { combineDateAndTime } from "@/lib/date";
@@ -73,6 +73,25 @@ function OccChip({ item, onClick, busy }: { item: Occurrence; onClick?: () => vo
 }
 
 type OrgSummary = { id: string; name: string };
+
+const PORTAL_TOKEN_KEY = "gic_portal_token";
+const PORTAL_EMAIL_KEY = "gic_portal_email";
+
+function readStored(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function writeStored(key: string, value: string | null) {
+  try {
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
+  } catch {
+    /* localStorage kan være blokeret (fx i en iframe) - så skal man logge ind igen næste gang */
+  }
+}
 type OrgDetail = { id: string; name: string; contactName: string | null; contactEmail: string | null };
 
 export default function ForeningBookingPortal() {
@@ -80,9 +99,15 @@ export default function ForeningBookingPortal() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // --- Trin 1: forening ---
-  const [orgs, setOrgs] = useState<OrgSummary[]>([]);
-  const [orgSearch, setOrgSearch] = useState("");
+  // --- Trin 1: login og valg af forening ---
+  // Login med mailadresse + 6-cifret kode. Tokenet gemmes i browseren og sendes som Bearer-header.
+  const [token, setToken] = useState<string | null>(null);
+  const [authOrgs, setAuthOrgs] = useState<OrgSummary[] | null>(null);
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginCode, setLoginCode] = useState("");
+  const [loginStage, setLoginStage] = useState<"email" | "code">("email");
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [checkingLogin, setCheckingLogin] = useState(true);
   const [selectedOrg, setSelectedOrg] = useState<OrgDetail | null>(null);
 
   // --- Trin "opret forening" ---
@@ -123,25 +148,109 @@ export default function ForeningBookingPortal() {
   // en anmodning om aflysning/flytning i stedet for en rigtig booking.
   const [submissionType, setSubmissionType] = useState<"booking" | "anmodning">("booking");
 
+  // fetch med login-token. Er man ikke (længere) logget ind, sendes man tilbage til login-trinnet.
+  async function pfetch(url: string, init?: RequestInit): Promise<Response> {
+    const headers = new Headers(init?.headers);
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    const res = await fetch(url, { ...init, headers });
+    if (res.status === 401) {
+      logout();
+      setError("Du er blevet logget ud. Log ind igen.");
+    }
+    return res;
+  }
+
+  function logout() {
+    writeStored(PORTAL_TOKEN_KEY, null);
+    setToken(null);
+    setAuthOrgs(null);
+    setSelectedOrg(null);
+    setLoginCode("");
+    setLoginStage("email");
+    setStep("forening");
+  }
+
+  async function requestLoginCode() {
+    setError(null);
+    setLoginBusy(true);
+    const res = await fetch("/api/portal/login/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: loginEmail }),
+    });
+    setLoginBusy(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error ?? "Koden kunne ikke sendes. Prøv igen.");
+      return;
+    }
+    setLoginStage("code");
+  }
+
+  async function verifyLoginCode() {
+    setError(null);
+    setLoginBusy(true);
+    const res = await fetch("/api/portal/login/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: loginEmail, code: loginCode }),
+    });
+    setLoginBusy(false);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(data.error ?? "Koden blev ikke godkendt. Prøv igen.");
+      return;
+    }
+    writeStored(PORTAL_TOKEN_KEY, data.token);
+    writeStored(PORTAL_EMAIL_KEY, data.email);
+    setToken(data.token);
+    setAuthOrgs(data.organizations);
+    if (data.organizations.length === 1) {
+      await selectOrganization(data.organizations[0].id, data.token);
+    }
+  }
+
+  // Genbrug et gemt login, hvis det stadig gælder.
   useEffect(() => {
-    fetch("/api/portal/organizations")
-      .then((r) => r.json())
-      .then(setOrgs);
+    async function restore() {
+      await Promise.resolve();
+      const stored = readStored(PORTAL_TOKEN_KEY);
+      const storedEmail = readStored(PORTAL_EMAIL_KEY);
+      if (storedEmail) setLoginEmail(storedEmail);
+      if (!stored) {
+        setCheckingLogin(false);
+        return;
+      }
+      try {
+        const res = await fetch("/api/portal/login/me", { headers: { Authorization: `Bearer ${stored}` } });
+        if (!res.ok) {
+          writeStored(PORTAL_TOKEN_KEY, null);
+        } else {
+          const data = await res.json();
+          setToken(stored);
+          setAuthOrgs(data.organizations);
+        }
+      } catch {
+        /* ingen forbindelse: man kan stadig logge ind igen */
+      }
+      setCheckingLogin(false);
+    }
+    void restore();
+  }, []);
+
+  useEffect(() => {
     fetch("/api/facilities")
       .then((r) => r.json())
       .then((data: FacilityDTO[]) => setFacilities(data.filter((f) => !f.archived && !f.hiddenFromOrgPortal)));
   }, []);
 
-  const filteredOrgs = useMemo(
-    () => orgs.filter((o) => o.name.toLowerCase().includes(orgSearch.toLowerCase())),
-    [orgs, orgSearch]
-  );
-
   const selectedFacilities = facilities.filter((f) => selectedFacilityIds.has(f.id));
 
-  async function selectOrganization(id: string) {
+  async function selectOrganization(id: string, tokenOverride?: string) {
     setError(null);
-    const res = await fetch(`/api/portal/organizations/${id}`);
+    const res = await fetch(`/api/portal/organizations/${id}`, {
+      headers: { Authorization: `Bearer ${tokenOverride ?? token ?? ""}` },
+    });
     if (!res.ok) {
       setError("Kunne ikke hente foreningens oplysninger. Prøv igen.");
       return;
@@ -194,7 +303,7 @@ export default function ForeningBookingPortal() {
     setStep(next);
     setLoadingOrgBookings(true);
     try {
-      const res = await fetch(`/api/portal/organizations/${selectedOrg.id}/bookings`);
+      const res = await pfetch(`/api/portal/organizations/${selectedOrg.id}/bookings`);
       if (!res.ok) throw new Error("fejl");
       setOrgBookings(await res.json());
     } catch {
@@ -226,7 +335,7 @@ export default function ForeningBookingPortal() {
     patchImportant(ids, value);
     setSavingIds((prev) => new Set([...prev, ...ids]));
     try {
-      const res = await fetch("/api/portal/set-important", {
+      const res = await pfetch("/api/portal/set-important", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ organizationId: selectedOrg.id, bookingIds: ids, important: value }),
@@ -258,7 +367,7 @@ export default function ForeningBookingPortal() {
     if (!selectedOrg || !cancelTarget) return;
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/portal/request-cancellation", {
+    const res = await pfetch("/api/portal/request-cancellation", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(
@@ -297,7 +406,7 @@ export default function ForeningBookingPortal() {
     // Er tiden optaget, sendes en anmodning om aflysning/flytning i stedet
     // for en rigtig booking - se /api/portal/request-reschedule.
     const isRequest = availability === "optaget";
-    const res = await fetch(isRequest ? "/api/portal/request-reschedule" : "/api/portal/book-forening", {
+    const res = await pfetch(isRequest ? "/api/portal/request-reschedule" : "/api/portal/book-forening", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -356,17 +465,88 @@ export default function ForeningBookingPortal() {
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
           {error && <div className="mb-4 text-sm text-red-600">{error}</div>}
 
-          {step === "forening" && (
+          {step === "forening" && checkingLogin && (
+            <div className="text-sm text-slate-400 text-center py-6">Et øjeblik...</div>
+          )}
+
+          {step === "forening" && !checkingLogin && !authOrgs && (
+            <div className="space-y-4">
+              <h2 className="font-semibold text-slate-900">Log ind for jeres forening</h2>
+              {loginStage === "email" ? (
+                <>
+                  <p className="text-sm text-slate-500">
+                    Skriv den mailadresse, som jeres forening har oplyst til os. Så sender vi en kode på 6 cifre.
+                  </p>
+                  <input
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && loginEmail.trim() && !loginBusy && requestLoginCode()}
+                    placeholder="din@mail.dk"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                  />
+                  <button
+                    onClick={requestLoginCode}
+                    disabled={loginBusy || !loginEmail.trim()}
+                    className="w-full rounded-xl bg-blue-600 text-white py-3 font-medium disabled:opacity-40"
+                  >
+                    {loginBusy ? "Sender..." : "Send kode"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm text-slate-500">
+                    Hvis adressen <strong>{loginEmail}</strong> er registreret hos en forening, har vi sendt en kode på 6
+                    cifre. Den virker i 10 minutter. Tjek evt. uønsket post.
+                  </p>
+                  <input
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={loginCode}
+                    onChange={(e) => setLoginCode(e.target.value.replace(/\D/g, ""))}
+                    onKeyDown={(e) => e.key === "Enter" && loginCode.length === 6 && !loginBusy && verifyLoginCode()}
+                    placeholder="123456"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-center text-xl tracking-widest"
+                  />
+                  <button
+                    onClick={verifyLoginCode}
+                    disabled={loginBusy || loginCode.length !== 6}
+                    className="w-full rounded-xl bg-blue-600 text-white py-3 font-medium disabled:opacity-40"
+                  >
+                    {loginBusy ? "Tjekker..." : "Log ind"}
+                  </button>
+                  <button
+                    onClick={() => {
+                      setLoginStage("email");
+                      setLoginCode("");
+                      setError(null);
+                    }}
+                    className="w-full text-sm text-slate-500 py-1"
+                  >
+                    Brug en anden mailadresse / få en ny kode
+                  </button>
+                </>
+              )}
+              <div className="border-t border-slate-100 pt-3 text-xs text-slate-500 space-y-2">
+                <p>Får I ingen kode, er jeres mailadresse måske ikke registreret hos os. Skriv til os, så retter vi det.</p>
+                <button
+                  onClick={() => setStep("opret")}
+                  className="w-full rounded-xl border border-blue-300 text-blue-700 py-2.5 text-sm font-medium hover:bg-blue-50"
+                >
+                  + Opret ny forening
+                </button>
+              </div>
+            </div>
+          )}
+
+          {step === "forening" && !checkingLogin && authOrgs && (
             <div className="space-y-4">
               <h2 className="font-semibold text-slate-900">Vælg jeres forening</h2>
-              <input
-                value={orgSearch}
-                onChange={(e) => setOrgSearch(e.target.value)}
-                placeholder="Søg efter forening..."
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              />
               <div className="space-y-2 max-h-72 overflow-y-auto">
-                {filteredOrgs.map((o) => (
+                {authOrgs.map((o) => (
                   <button
                     key={o.id}
                     onClick={() => selectOrganization(o.id)}
@@ -375,15 +555,9 @@ export default function ForeningBookingPortal() {
                     {o.name}
                   </button>
                 ))}
-                {filteredOrgs.length === 0 && (
-                  <div className="text-sm text-slate-400 text-center py-4">Ingen foreninger matcher søgningen.</div>
-                )}
               </div>
-              <button
-                onClick={() => setStep("opret")}
-                className="w-full rounded-xl border border-blue-300 text-blue-700 py-2.5 text-sm font-medium hover:bg-blue-50"
-              >
-                + Opret forening
+              <button onClick={logout} className="w-full text-sm text-slate-500 py-1">
+                Log ud
               </button>
             </div>
           )}
