@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requirePortalOrg } from "@/lib/portalAuth";
 import { db, schema } from "@/db";
 import { eq, inArray } from "drizzle-orm";
 import { newId } from "@/lib/ids";
@@ -30,6 +31,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Udfyld venligst forening, facilitet(er), dato og tidspunkt" }, { status: 400 });
   }
 
+  // Kun en indlogget foreningsbruger, der står som kontakt på foreningen, må handle for den.
+  const auth = await requirePortalOrg(req, organizationId);
+  if (!auth.ok) return auth.res;
   const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, organizationId));
   if (!org) return NextResponse.json({ error: "Forening ikke fundet" }, { status: 404 });
   if (org.status !== "godkendt") {
