@@ -88,6 +88,7 @@ export function OrganizationsClient({ initialOrganizations }: { initialOrganizat
         </div>
       )}
       <div className="flex flex-wrap justify-end gap-2 mb-4">
+        {!showForm && <OrganizationBroadcast organizations={organizations} variant="login" />}
         {!showForm && <OrganizationBroadcast organizations={organizations} />}
         <button onClick={() => setShowForm((s) => !s)} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
           {showForm ? "Luk" : "+ Ny forening"}
@@ -188,6 +189,11 @@ export function OrganizationsClient({ initialOrganizations }: { initialOrganizat
               <div className="text-xs text-slate-500">{o.contactName}{o.contactEmail ? ` · ${o.contactEmail}` : ""}</div>
             </div>
             <div className="flex items-center gap-3">
+              {o.status === "godkendt" && !o.archived && !o.internal && o.portalLogin === false && (
+                <span className="text-xs px-2 py-0.5 rounded-full border bg-slate-100 text-slate-500 border-slate-200" title="Kan ikke logge ind i foreningsbookingen">
+                  Ingen login
+                </span>
+              )}
               {o.status !== "godkendt" && (
                 <span className={`text-xs px-2 py-0.5 rounded-full border ${STATUS_CLASSES[o.status]}`}>
                   {STATUS_LABELS[o.status]}
