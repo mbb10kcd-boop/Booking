@@ -115,6 +115,9 @@ export const organizations = sqliteTable("organizations", {
   // "Kan vælges på aflysningslister": styrer om foreningen står i rullemenuen på
   // den offentlige aflysningsliste (/aflysninger). Slås fra for fx pedel/interne.
   showOnCancelList: integer("show_on_cancel_list", { mode: "boolean" }).default(true),
+  // "Kan logge ind": styrer om foreningen må logge ind i foreningsportalen (/book/forening).
+  // Slås fra for fx pedel/interne personer. Startværdi = showOnCancelList (se seed.ts).
+  portalLogin: integer("portal_login", { mode: "boolean" }).default(true),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`),
 });
 
@@ -529,6 +532,16 @@ export const discountCodes = sqliteTable("discount_codes", {
   validUntil: text("valid_until"),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`),
+});
+
+// Engangskoder til foreningsportalens login (mail + 6-cifret kode). Koden gemmes kun som hash.
+export const portalLoginCodes = sqliteTable("portal_login_codes", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull(),
+  codeHash: text("code_hash").notNull(),
+  expiresAt: integer("expires_at").notNull(), // unix-sekunder
+  attempts: integer("attempts").notNull().default(0),
+  createdAt: integer("created_at").notNull(), // unix-sekunder
 });
 
 // ---------------------------------------------------------------------------
