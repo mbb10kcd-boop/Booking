@@ -14,6 +14,23 @@ Hvis der er sket ændringer, og der skal registreres en ny kontaktperson eller e
 Venlig hilsen
 Djurslands Bank GRENAA ARENA`;
 
+const LOGIN_SUBJECT = "Nu skal I logge ind, når I booker for {FORENING}";
+const LOGIN_BODY = `Hej {KONTAKTPERSON}
+
+Fra nu af skal I logge ind, når I booker haltid, ser jeres bookinger eller anmoder om aflysning eller flytning for {FORENING} i vores bookingsystem. Det gør vi, så kun foreningens egne kontaktpersoner kan ændre i jeres tider.
+
+Sådan gør I:
+1. Gå ind på https://booking.grenaaic.dk/book/forening
+2. Skriv den mailadresse, som denne mail er sendt til.
+3. Straks efter får I en kode på 6 cifre på mail. Skriv den på siden, så er I inde.
+
+Der er ingen adgangskode at huske. Koden skal bruges hver gang I logger ind, og login gælder i 14 dage på samme enhed.
+
+Alle mailadresser, vi har registreret på foreningen, kan logge ind. Hvis flere i foreningen skal have adgang, eller hvis mailadressen skal ændres, så svar blot på denne mail.
+
+Venlig hilsen
+Djurslands Bank GRENAA ARENA`;
+
 const CHUNK = 8;
 
 /**
@@ -21,24 +38,41 @@ const CHUNK = 8;
  * Modtagere: godkendte, ikke-arkiverede foreninger med mindst én mailadresse. Man kan fravælge
  * enkelte, sende en prøvemail til sig selv først, og skal bekræfte før noget sendes.
  */
-export function OrganizationBroadcast({ organizations }: { organizations: OrganizationDTO[] }) {
+export function OrganizationBroadcast({
+  organizations,
+  variant = "kontakt",
+}: {
+  organizations: OrganizationDTO[];
+  variant?: "kontakt" | "login";
+}) {
+  const isLogin = variant === "login";
   const eligible = useMemo(
     () =>
       organizations.filter(
-        (o) => o.status === "godkendt" && !o.archived && !o.internal && splitEmails(o.contactEmail).length > 0,
+        (o) =>
+          o.status === "godkendt" &&
+          !o.archived &&
+          !o.internal &&
+          (!isLogin || (o.portalLogin !== false && !o.name.startsWith("ZZ"))) &&
+          splitEmails(o.contactEmail).length > 0,
       ),
-    [organizations],
+    [organizations, isLogin],
   );
   const missing = useMemo(
     () =>
       organizations.filter(
-        (o) => o.status === "godkendt" && !o.archived && !o.internal && splitEmails(o.contactEmail).length === 0,
+        (o) =>
+          o.status === "godkendt" &&
+          !o.archived &&
+          !o.internal &&
+          (!isLogin || (o.portalLogin !== false && !o.name.startsWith("ZZ"))) &&
+          splitEmails(o.contactEmail).length === 0,
       ),
-    [organizations],
+    [organizations, isLogin],
   );
   const [open, setOpen] = useState(false);
-  const [subject, setSubject] = useState(DEFAULT_SUBJECT);
-  const [text, setText] = useState(DEFAULT_BODY);
+  const [subject, setSubject] = useState(isLogin ? LOGIN_SUBJECT : DEFAULT_SUBJECT);
+  const [text, setText] = useState(isLogin ? LOGIN_BODY : DEFAULT_BODY);
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [showList, setShowList] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -127,7 +161,7 @@ export function OrganizationBroadcast({ organizations }: { organizations: Organi
         onClick={() => setOpen(true)}
         className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
       >
-        Send fællesmail
+        {isLogin ? "Invitér til login" : "Send fællesmail"}
       </button>
     );
   }
@@ -135,7 +169,9 @@ export function OrganizationBroadcast({ organizations }: { organizations: Organi
   return (
     <div className="w-full rounded-2xl border border-slate-200 bg-white p-5 mb-2 space-y-3 text-sm">
       <div className="flex items-center justify-between">
-        <h2 className="font-semibold text-slate-900">Fællesmail til foreninger</h2>
+        <h2 className="font-semibold text-slate-900">
+          {isLogin ? "Invitation til foreningslogin" : "Fællesmail til foreninger"}
+        </h2>
         <button onClick={() => setOpen(false)} disabled={busy} className="text-slate-500 hover:text-slate-700">
           Luk
         </button>
@@ -153,7 +189,7 @@ export function OrganizationBroadcast({ organizations }: { organizations: Organi
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
-          rows={11}
+          rows={isLogin ? 20 : 11}
           className="w-full rounded-lg border border-slate-300 px-3 py-2"
         />
         <p className="mt-1 text-xs text-slate-400">
