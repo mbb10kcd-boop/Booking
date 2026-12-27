@@ -1,3 +1,4 @@
+import { requirePortalOrg } from "@/lib/portalAuth";
 import { NextRequest, NextResponse } from "next/server";
 import { db, schema } from "@/db";
 import { and, eq, gte, notInArray } from "drizzle-orm";
@@ -12,8 +13,10 @@ import { localISODate } from "@/lib/date";
  * aflysning. Kun tider/faciliteter - ingen kontaktoplysninger eller noter.
  * Kun for godkendte foreninger (som resten af foreningsportalen).
  */
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const auth = await requirePortalOrg(req, id);
+  if (!auth.ok) return auth.res;
   const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, id));
   if (!org || org.status !== "godkendt") {
     return NextResponse.json({ error: "Ikke fundet" }, { status: 404 });
